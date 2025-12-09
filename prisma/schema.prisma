@@ -1,0 +1,272 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  ADMIN
+  MEMBER
+  USER
+}
+
+enum EventStatus {
+  DRAFT
+  PUBLISHED
+  CANCELLED
+  COMPLETED
+}
+
+enum ParticipationStatus {
+  PENDING
+  CONFIRMED
+  CANCELLED
+  WAITING_LIST
+}
+
+enum PaymentStatus {
+  PENDING
+  PAID
+  FAILED
+  REFUNDED
+}
+
+model User {
+  id              String            @id @default(uuid())
+  email           String            @unique
+  password        String
+  fullName        String
+  role            Role              @default(USER)
+  emailVerified   Boolean           @default(false)
+  isActive        Boolean           @default(true)
+  lastLogin       DateTime?
+  resetToken      String?
+  resetTokenExpiry DateTime?
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime          @updatedAt
+
+  // Relations
+  profile         UserProfile?
+  eventsCreated   Event[]           @relation("EventCreator")
+  events          EventParticipant[]
+  payments        Payment[]
+  comments        Comment[]
+  notifications   Notification[]
+  blogPosts       BlogPost[]
+}
+
+model UserProfile {
+  id          String   @id @default(uuid())
+  userId      String   @unique
+  phone       String?
+  address     String?
+  city        String?
+  country     String?
+  postalCode  String?
+  dateOfBirth DateTime?
+  bio         String?
+  avatar      String?
+  coverImage  String?
+  facebook    String?
+  twitter     String?
+  instagram   String?
+  linkedin    String?
+  website     String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  user        User     @relation(fields: [userId], references: [id])
+}
+
+model Event {
+  id           String            @id @default(uuid())
+  title        String
+  description  String?
+  content      String?
+  location     String
+  address      String?
+  latitude     Float?
+  longitude    Float?
+  startDate    DateTime
+  endDate      DateTime
+  image        String?
+  maxAttendees Int?
+  price        Float             @default(0)
+  status       EventStatus       @default(DRAFT)
+  isPrivate    Boolean           @default(false)
+  createdById  String
+  createdAt    DateTime          @default(now())
+  updatedAt    DateTime          @updatedAt
+
+  // Relations
+  createdBy    User              @relation("EventCreator", fields: [createdById], references: [id])
+  participants EventParticipant[]
+  comments     Comment[]
+  categories   EventCategory[]
+}
+
+model EventCategory {
+  id          String   @id @default(uuid())
+  name        String
+  description String?
+  color       String?  @default("#3b82f6")
+  events      Event[]
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+model EventParticipant {
+  id        String           @id @default(uuid())
+  eventId   String
+  userId    String
+  status    ParticipationStatus @default(PENDING)
+  attended  Boolean          @default(false)
+  notes     String?
+  createdAt DateTime         @default(now())
+  updatedAt DateTime         @updatedAt
+
+  // Relations
+  event     Event           @relation(fields: [eventId], references: [id])
+  user      User            @relation(fields: [userId], references: [id])
+  payments  Payment[]
+
+  @@unique([eventId, userId])
+}
+
+model Payment {
+  id            String     @id @default(uuid())
+  amount        Float
+  currency      String     @default("EUR")
+  status        PaymentStatus @default(PENDING)
+  paymentMethod String?
+  transactionId String?    @unique
+  paidAt        DateTime?
+  description   String?
+  metadata      Json?
+  userId        String
+  eventId       String?
+  createdAt     DateTime   @default(now())
+  updatedAt     DateTime   @updatedAt
+
+  // Relations
+  user          User       @relation(fields: [userId], references: [id])
+  event         Event?     @relation(fields: [eventId], references: [id])
+  participant   EventParticipant? @relation(fields: [participantId], references: [id])
+  participantId String?
+}
+
+model Comment {
+  id        String   @id @default(uuid())
+  content   String
+  isPrivate Boolean  @default(false)
+  userId    String
+  eventId   String?
+  parentId  String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Relations
+  user      User     @relation(fields: [userId], references: [id])
+  event     Event?   @relation(fields: [eventId], references: [id])
+  parent    Comment? @relation("CommentReplies", fields: [parentId], references: [id])
+  replies   Comment[] @relation("CommentReplies")
+}
+
+model Notification {
+  id        String   @id @default(uuid())
+  title     String
+  message   String
+  type      String   @default("info") // info, success, warning, error
+  isRead    Boolean  @default(false)
+  userId    String
+  link      String?
+  createdAt DateTime @default(now())
+  readAt    DateTime?
+
+  // Relations
+  user      User     @relation(fields: [userId], references: [id])
+}
+
+model BlogPost {
+  id          String   @id @default(uuid())
+  title       String
+  slug        String   @unique
+  content     String
+  excerpt     String?
+  featuredImage String?
+  isPublished Boolean  @default(false)
+  publishedAt DateTime?
+  authorId    String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  // Relations
+  author      User     @relation(fields: [authorId], references: [id])
+  categories  BlogCategory[]
+  tags        BlogTag[]
+  comments    BlogComment[]
+}
+
+model BlogCategory {
+  id          String    @id @default(uuid())
+  name        String    @unique
+  slug        String    @unique
+  description String?
+  posts       BlogPost[]
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+}
+
+model BlogTag {
+  id          String    @id @default(uuid())
+  name        String    @unique
+  slug        String    @unique
+  description String?
+  posts       BlogPost[]
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+}
+
+model BlogComment {
+  id        String   @id @default(uuid())
+  content   String
+  authorName  String
+  authorEmail String
+  isApproved Boolean  @default(false)
+  postId     String
+  parentId   String?
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  // Relations
+  post      BlogPost  @relation(fields: [postId], references: [id])
+  parent    BlogComment? @relation("BlogCommentReplies", fields: [parentId], references: [id])
+  replies   BlogComment[] @relation("BlogCommentReplies")
+}
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id])
+}
+
+enum Role {
+  ADMIN
+  USER
+}
+
+enum ParticipationStatus {
+  PENDING
+  GOING
+  NOT_GOING
+}
+
+enum PaymentStatus {
+  PAID
+  UNPAID
+}
